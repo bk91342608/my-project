@@ -1,12 +1,468 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <title>복싱 타이머</title>
+
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#f5a623">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="복싱타이머">
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      background: #1a1a1a;
+      color: white;
+      min-height: 100vh;
+      min-height: -webkit-fill-available;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 24px;
+      letter-spacing: 2px;
+      color: #f5a623;
+    }
+
+    .status {
+      font-size: 1.4rem;
+      font-weight: bold;
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+
+    .status.work { color: #f5a623; }
+    .status.rest { color: #4fc3f7; }
+    .status.ready { color: #aaa; }
+    .status.countdown { color: #ff6b6b; }
+
+    .round-info {
+      font-size: 1rem;
+      color: #aaa;
+      margin-bottom: 16px;
+    }
+
+    .timer {
+      font-size: 6rem;
+      font-weight: bold;
+      letter-spacing: 4px;
+      margin-bottom: 32px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .timer.countdown-anim {
+      color: #ff6b6b;
+    }
+
+    .progress-bar-wrap {
+      width: 100%;
+      max-width: 360px;
+      background: #333;
+      border-radius: 10px;
+      height: 10px;
+      margin-bottom: 32px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      border-radius: 10px;
+      transition: width 1s linear, background 0.3s;
+    }
+
+    .controls {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    button {
+      padding: 14px 28px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    button:active { opacity: 0.7; }
+
+    .btn-start {
+      background: #f5a623;
+      color: #1a1a1a;
+      min-width: 120px;
+    }
+
+    .btn-reset {
+      background: #444;
+      color: white;
+    }
+
+    .settings {
+      width: 100%;
+      max-width: 360px;
+      background: #2a2a2a;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .setting-label {
+      font-size: 0.95rem;
+      color: #ccc;
+    }
+
+    .setting-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .setting-control button {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 8px;
+      background: #444;
+      color: white;
+      font-size: 1.2rem;
+    }
+
+    .setting-value {
+      font-size: 1rem;
+      font-weight: bold;
+      min-width: 48px;
+      text-align: center;
+    }
+
+    @supports (padding: env(safe-area-inset-bottom)) {
+      body {
+        padding-bottom: calc(20px + env(safe-area-inset-bottom));
+      }
+    }
+  </style>
 </head>
 <body>
-    <h1>안녕하세요! 첫 번째 웹페이지예요 🎉</h1>
-    <p>VS Code + Live Server 테스트 중입니다.</p>
+
+  <h1>🥊 복싱 타이머</h1>
+
+  <div class="status ready" id="status">준비</div>
+  <div class="round-info" id="roundInfo">라운드 1 / 3</div>
+  <div class="timer" id="timer">03:00</div>
+
+  <div class="progress-bar-wrap">
+    <div class="progress-bar" id="progressBar" style="width:100%; background:#f5a623;"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-start" id="startBtn" onclick="toggleStart()">시작</button>
+    <button class="btn-reset" onclick="resetTimer()">리셋</button>
+  </div>
+
+  <div class="settings">
+    <div class="setting-row">
+      <span class="setting-label">🥊 라운드 시간</span>
+      <div class="setting-control">
+        <button onclick="adjust('roundTime', -30)">−</button>
+        <span class="setting-value" id="roundTimeVal">3:00</span>
+        <button onclick="adjust('roundTime', 30)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">😮‍💨 휴식 시간</span>
+      <div class="setting-control">
+        <button onclick="adjust('restTime', -15)">−</button>
+        <span class="setting-value" id="restTimeVal">1:00</span>
+        <button onclick="adjust('restTime', 15)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">🔢 라운드 수</span>
+      <div class="setting-control">
+        <button onclick="adjust('rounds', -1)">−</button>
+        <span class="setting-value" id="roundsVal">3</span>
+        <button onclick="adjust('rounds', 1)">+</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+
+    let settings = {
+      roundTime: 180,
+      restTime: 60,
+      rounds: 3
+    };
+
+    let state = {
+      running: false,
+      isRest: false,
+      isCountdown: false,
+      countdownLeft: 3,
+      currentRound: 1,
+      timeLeft: 180,
+      interval: null,
+      totalTime: 180
+    };
+
+    function fmt(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function updateSettingDisplay() {
+      document.getElementById('roundTimeVal').textContent = fmt(settings.roundTime);
+      document.getElementById('restTimeVal').textContent = fmt(settings.restTime);
+      document.getElementById('roundsVal').textContent = settings.rounds;
+    }
+
+    function adjust(key, delta) {
+      if (state.running) return;
+      const min = key === 'rounds' ? 1 : 15;
+      const max = key === 'rounds' ? 20 : 600;
+      settings[key] = Math.max(min, Math.min(max, settings[key] + delta));
+      updateSettingDisplay();
+      resetTimer();
+    }
+
+    // 예비종 (짧고 높은 음)
+    function beepShort() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 1000;
+      o.type = 'sine';
+      g.gain.setValueAtTime(0.4, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+      o.start(ctx.currentTime);
+      o.stop(ctx.currentTime + 0.15);
+    }
+
+    // 시작종 (길고 강한 음)
+    function beepStart() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880;
+      o.type = 'sine';
+      g.gain.setValueAtTime(0.6, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      o.start(ctx.currentTime);
+      o.stop(ctx.currentTime + 0.6);
+    }
+
+    // 휴식종 (낮은 음 2번)
+    function beepRest() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < 2; i++) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.frequency.value = 440;
+        o.type = 'sine';
+        g.gain.setValueAtTime(0.5, ctx.currentTime + i * 0.4);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.4 + 0.3);
+        o.start(ctx.currentTime + i * 0.4);
+        o.stop(ctx.currentTime + i * 0.4 + 0.3);
+      }
+    }
+
+    // 종료종 (3번)
+    function beepEnd() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < 3; i++) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.frequency.value = 880;
+        o.type = 'sine';
+        g.gain.setValueAtTime(0.5, ctx.currentTime + i * 0.4);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.4 + 0.3);
+        o.start(ctx.currentTime + i * 0.4);
+        o.stop(ctx.currentTime + i * 0.4 + 0.3);
+      }
+    }
+
+    function updateUI() {
+      const timerEl = document.getElementById('timer');
+      const statusEl = document.getElementById('status');
+      const bar = document.getElementById('progressBar');
+
+      document.getElementById('roundInfo').textContent =
+        `라운드 ${state.currentRound} / ${settings.rounds}`;
+
+      if (state.isCountdown) {
+        timerEl.textContent = `00:0${state.countdownLeft}`;
+        timerEl.classList.add('countdown-anim');
+        statusEl.textContent = '준비!';
+        statusEl.className = 'status countdown';
+        bar.style.width = '100%';
+        bar.style.background = '#ff6b6b';
+        return;
+      }
+
+      timerEl.classList.remove('countdown-anim');
+      timerEl.textContent = fmt(state.timeLeft);
+      const pct = (state.timeLeft / state.totalTime) * 100;
+
+      if (!state.running && state.timeLeft === settings.roundTime && !state.isRest) {
+        statusEl.textContent = '준비';
+        statusEl.className = 'status ready';
+        bar.style.width = '100%';
+        bar.style.background = '#f5a623';
+      } else if (state.isRest) {
+        statusEl.textContent = '휴식';
+        statusEl.className = 'status rest';
+        bar.style.background = '#4fc3f7';
+        bar.style.width = pct + '%';
+      } else {
+        statusEl.textContent = '운동 중';
+        statusEl.className = 'status work';
+        bar.style.background = '#f5a623';
+        bar.style.width = pct + '%';
+      }
+    }
+
+    // 예비종 3초 카운트다운 후 라운드 시작
+    function startCountdown(callback) {
+      state.isCountdown = true;
+      state.countdownLeft = 3;
+      updateUI();
+      beepShort();
+
+      const cdInterval = setInterval(() => {
+        state.countdownLeft--;
+
+        if (state.countdownLeft <= 0) {
+          clearInterval(cdInterval);
+          state.isCountdown = false;
+          beepStart();
+          callback();
+        } else {
+          beepShort();
+          updateUI();
+        }
+      }, 1000);
+    }
+
+    function toggleStart() {
+      if (state.running || state.isCountdown) {
+        clearInterval(state.interval);
+        state.running = false;
+        state.isCountdown = false;
+        document.getElementById('startBtn').textContent = '계속';
+        updateUI();
+        return;
+      }
+
+      document.getElementById('startBtn').textContent = '일시정지';
+      requestWakeLock();
+
+      startCountdown(() => {
+        state.running = true;
+        state.interval = setInterval(tick, 1000);
+        updateUI();
+      });
+    }
+
+    function tick() {
+      state.timeLeft--;
+      updateUI();
+
+      if (state.timeLeft <= 0) {
+        clearInterval(state.interval);
+        state.running = false;
+
+        if (!state.isRest) {
+          if (state.currentRound >= settings.rounds) {
+            document.getElementById('startBtn').textContent = '시작';
+            document.getElementById('status').textContent = '완료! 🎉';
+            document.getElementById('status').className = 'status ready';
+            beepEnd();
+            return;
+          }
+          // 휴식 시작
+          state.isRest = true;
+          state.totalTime = settings.restTime;
+          state.timeLeft = settings.restTime;
+          beepRest();
+          state.running = true;
+          state.interval = setInterval(tick, 1000);
+          updateUI();
+        } else {
+          // 다음 라운드 — 예비종 후 시작
+          state.currentRound++;
+          state.isRest = false;
+          state.totalTime = settings.roundTime;
+          state.timeLeft = settings.roundTime;
+          updateUI();
+
+          startCountdown(() => {
+            state.running = true;
+            state.interval = setInterval(tick, 1000);
+            updateUI();
+          });
+        }
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(state.interval);
+      state = {
+        running: false,
+        isRest: false,
+        isCountdown: false,
+        countdownLeft: 3,
+        currentRound: 1,
+        timeLeft: settings.roundTime,
+        interval: null,
+        totalTime: settings.roundTime
+      };
+      document.getElementById('startBtn').textContent = '시작';
+      updateUI();
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+
+    updateSettingDisplay();
+    updateUI();
+  </script>
 </body>
 </html>
